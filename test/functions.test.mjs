@@ -81,7 +81,7 @@ function form(fields, photos = []) {
   for (const p of photos) f.append("photos", p);
   return new Request("https://example.com/api/book", { method: "POST", body: f });
 }
-const good = { site: "macon-tree", name: "Pat Lee", phone: "478-555-0100", address: "12 Oak St", zip: "31201", service: "Tree removal", urgency: "This week", details: "Big pine near the garage" };
+const good = { site: "cobb-tree", name: "Pat Lee", phone: "478-555-0100", address: "12 Oak St", zip: "31201", service: "Tree removal", urgency: "This week", details: "Big pine near the garage" };
 
 test("book: a complete booking is emailed with photos and goes to /thanks/", async () => {
   const res = await book(ctx(form(good, [new File([new Uint8Array(10)], "pine.jpg", { type: "image/jpeg" }), new File(["x"], "notes.txt", { type: "text/plain" })])));
