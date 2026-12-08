@@ -1,6 +1,7 @@
 // Builds one static website per file in sites/. Usage: node build.mjs [slug ...]   (no slug = every site)
 // Output: dist/<slug>/ (index, thanks, privacy, robots.txt, sitemap.xml, _headers, favicon.svg).
 // The booking form and the phone line are handled by the Cloudflare Pages Functions in functions/api/.
+// A site with "forms": "netlify" uses Netlify Forms instead (static hosting, no phone line).
 import { readFileSync, readdirSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -18,6 +19,8 @@ export function loadSite(slug) {
     if (s[k] === undefined || s[k] === "") throw new Error(`${slug}: "${k}" is missing`);
   if (s.slug !== slug) throw new Error(`${slug}: slug inside the file is "${s.slug}"`);
   if (s.phone && !/^\+1\d{10}$/.test(s.phone)) throw new Error(`${slug}: phone must look like +14785550123`);
+  if (s.forms && s.forms !== "netlify") throw new Error(`${slug}: forms must be "netlify" or left out`);
+  if (s.forms === "netlify" && s.phone) throw new Error(`${slug}: the phone line needs Cloudflare, not Netlify`);
   return s;
 }
 
@@ -77,7 +80,7 @@ ${jsonld.map((j) => `<script type="application/ld+json">${JSON.stringify(j).repl
 <header class="top"><div class="wrap"><a class="logo" href="/">${esc(s.brand)}</a>${s.phone ? `<a href="tel:${esc(s.phone)}"><b>${esc(prettyPhone(s.phone))}</b></a>` : ""}</div></header>
 ${body}
 <footer><div class="wrap">
-<p><b>${esc(s.brand)}</b> is a free referral service for ${esc(s.city)}, ${esc(s.state)} and nearby towns. We do not do ${esc(s.trade)} ourselves: we pass your request to one independent local ${esc(s.pro)}, who quotes and does the work. Calls to this number may be recorded for quality.</p>
+<p><b>${esc(s.brand)}</b> is a free referral service for ${esc(s.city)}, ${esc(s.state)} and nearby towns. We do not do ${esc(s.trade)} ourselves: we pass your request to one independent local ${esc(s.pro)}, who quotes and does the work.${s.phone ? " Calls to this number may be recorded for quality." : ""}</p>
 <p><a href="/privacy/">Privacy</a> · <a href="/#book">Book a free quote</a></p>
 </div></footer>
 <nav class="bar" aria-label="Quick actions">${s.phone ? `<a class="btn call" href="tel:${esc(s.phone)}">Call</a>` : ""}<a class="btn main" href="/#book">Book free quote</a></nav>
@@ -114,12 +117,14 @@ function home(s) {
 
 <section id="book" style="padding-top:0"><div class="wrap">
 <h2>Book a free quote</h2>
-<form class="book" method="post" action="/api/book" enctype="multipart/form-data">
+${s.forms === "netlify"
+  ? `<form class="book" name="booking" method="post" action="/thanks/" enctype="multipart/form-data" data-netlify="true" netlify-honeypot="website">\n<input type="hidden" name="form-name" value="booking">`
+  : `<form class="book" method="post" action="/api/book" enctype="multipart/form-data">`}
 <input type="hidden" name="site" value="${esc(s.slug)}">
 <div class="hp" aria-hidden="true"><label>Leave this empty <input name="website" tabindex="-1" autocomplete="off"></label></div>
 <div class="row2">
 <label>Your name<input name="name" required autocomplete="name" maxlength="80"></label>
-<label>Mobile phone<input name="phone" type="tel" required autocomplete="tel" inputmode="tel" maxlength="20" placeholder="(478) 555-0100"></label>
+<label>Mobile phone<input name="phone" type="tel" required autocomplete="tel" inputmode="tel" maxlength="20"></label>
 </div>
 <div class="row2">
 <label>Street address<input name="address" required autocomplete="street-address" maxlength="120"></label>
@@ -137,7 +142,9 @@ ${["Emergency: today", "This week", "Within a month", "Just pricing it out"].map
 <label>Best time<select name="time"><option>Any time</option><option>Morning (8 to 12)</option><option>Afternoon (12 to 4)</option><option>Evening (4 to 7)</option></select></label>
 </div>
 <label>Anything else? <span class="hint">(near the house, power lines, gate code…)</span><textarea name="details" maxlength="1500"></textarea></label>
-<label>Photos <span class="hint">(optional, up to 3)</span><input name="photos" type="file" accept="image/*" multiple></label>
+${s.forms === "netlify"
+  ? `<label>Photo <span class="hint">(optional, one photo)</span><input name="photo" type="file" accept="image/*"></label>`
+  : `<label>Photos <span class="hint">(optional, up to 3)</span><input name="photos" type="file" accept="image/*" multiple></label>`}
 <p class="hint">By booking, you agree that one local ${esc(s.pro)} may call or text you about this request. We never sell your details to a list of companies.</p>
 <button class="btn main" type="submit">Book my free quote</button>
 ${phone ? `<p class="hint" style="text-align:center;margin:0">Rather talk? Call <a href="tel:${esc(s.phone)}">${esc(phone)}</a></p>` : ""}
@@ -184,10 +191,10 @@ function oops(s) {
 
 function privacy(s) {
   const body = `<section><div class="wrap"><h1>Privacy</h1>
-<p><b>What we collect:</b> what you type in the booking form (name, phone, address, ZIP, details, photos) and, when you call, your phone number and a recording of the call.</p>
+<p><b>What we collect:</b> what you type in the booking form (name, phone, address, ZIP, details, photos)${s.phone ? " and, when you call, your phone number and a recording of the call" : ""}.</p>
 <p><b>Why:</b> only to connect you with one local ${esc(s.pro)} about your request, and to check the quality of the service.</p>
 <p><b>Who sees it:</b> the one independent ${esc(s.trade)} company we partner with in your area, and us. We do not sell your details or send them to a list of companies.</p>
-<p><b>How long:</b> booking emails and call recordings are kept up to 12 months, then deleted.</p>
+<p><b>How long:</b> ${s.phone ? "booking emails and call recordings are" : "booking requests are"} kept up to 12 months, then deleted.</p>
 <p><b>Your choice:</b> to have your details deleted, reply to the text or email you received, or tell the ${esc(s.pro)} when they call.</p>
 </div></section>`;
   return page(s, { title: `Privacy | ${s.brand}`, description: `How ${s.brand} handles your details.`, path: "/privacy/", body });
